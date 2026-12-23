@@ -1,0 +1,81 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="utf-8" />
+    <title>Context</title>
+    <link rel="stylesheet" href="./style.css" />
+  </head>
+  <body>
+    <main id="list">
+      <header>
+        <div class="row">
+          <button id="chat" aria-expanded="false" aria-controls="chats" disabled>
+            <span class="prefix"></span><span class="name"></span><span class="when muted"></span>
+            <svg viewBox="0 0 24 24" width="12" height="12" fill="none" stroke="currentColor" stroke-width="2.5" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M5 9l7 7 7-7" /></svg>
+          </button>
+          <button id="locate" class="link icon" data-label="locate">
+            <svg viewBox="0 0 24 24" width="16" height="16" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" aria-hidden="true">
+              <circle cx="12" cy="12" r="6" /><path d="M12 2v4M12 18v4M2 12h4M18 12h4" />
+            </svg>
+          </button>
+          <button id="gear" class="link icon" data-label="settings" aria-expanded="false" aria-controls="menu">
+            <svg viewBox="0 0 24 24" width="16" height="16" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" aria-hidden="true">
+              <path d="M4 7h9M19 7h1M4 17h1M11 17h9" /><circle cx="16" cy="7" r="2.5" /><circle cx="8" cy="17" r="2.5" />
+            </svg>
+          </button>
+        </div>
+        <nav id="chats" hidden></nav>
+        <div id="menu" hidden>
+          <label class="field"><span data-text="language"></span>
+            <select id="language"></select>
+          </label>
+          <label class="check"><input id="follow" type="checkbox" role="switch" /><span data-text="follow"></span></label>
+          <p id="unsaved" class="muted" role="status" data-text="notSaved" hidden></p>
+        </div>
+        <div id="off" class="row strip" hidden>
+          <span data-text="followOff"></span>
+          <button id="on" class="link strong" data-text="followOn"></button>
+        </div>
+        <p id="none" class="muted" role="status" data-text="locateNone" hidden></p>
+        <div id="summary" hidden>
+          <div class="between">
+            <span id="which" class="muted"></span>
+            <button id="latest" class="link" data-text="toLatest" hidden></button>
+          </div>
+          <p id="total"></p>
+          <div id="bar" role="img"></div>
+          <ul id="legend"></ul>
+        </div>
+      </header>
+      <div id="scroll">
+        <div id="steps"></div>
+        <div id="trailing" class="divider" hidden></div>
+        <div id="notice" role="status">
+          <p id="message"></p>
+          <button id="retry" data-text="retry" hidden></button>
+        </div>
+      </div>
+      <button id="more" hidden></button>
+    </main>
+    <section id="detail" aria-labelledby="label" hidden>
+      <header>
+        <div class="between">
+          <button id="back" class="link" data-text="back"></button>
+          <button id="copy" class="link"></button>
+        </div>
+        <h1 id="label"></h1>
+        <p id="meta" class="muted"></p>
+        <div id="notes" class="muted"></div>
+        <div id="find">
+          <input id="query" type="search" data-label="search" autocomplete="off" spellcheck="false" />
+          <span id="hits" class="muted" role="status"></span>
+          <button id="previous" class="link" data-label="previous">↑</button>
+          <button id="next" class="link" data-label="next">↓</button>
+        </div>
+        <button id="go" class="strip" hidden></button>
+      </header>
+      <div id="reader" tabindex="0" aria-labelledby="label"><div id="text"></div></div>
+    </section>
+    <script type="module" src="./main.ts"></script>
+  </body>
+</html>

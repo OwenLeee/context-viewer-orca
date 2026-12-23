@@ -1,0 +1,143 @@
+:root {
+  --tool: #2f6fde;
+  --sys: #7d4fd6;
+  --start: #c97a12;
+  --res: #16875f;
+  --chat: #cc3d7a;
+}
+:root.dark {
+  --tool: #6ea1f5;
+  --sys: #ab8af0;
+  --start: #e3a34a;
+  --res: #4dbb91;
+  --chat: #ec79a8;
+}
+* { box-sizing: border-box }
+[hidden] { display: none !important }
+html, body { height: 100%; margin: 0 }
+body {
+  font: 13px/1.5 var(--orca-font-sans);
+  color: var(--orca-foreground);
+  background: var(--orca-background);
+  overflow: hidden;
+}
+main, #detail { position: absolute; inset: 0; display: flex; flex-direction: column; background: var(--orca-background) }
+header { padding: 12px; border-bottom: 1px solid var(--orca-border) }
+p, h1, ul { margin: 0; padding: 0 }
+.muted { color: var(--orca-muted-foreground); font-size: 12px }
+.between { display: flex; justify-content: space-between; align-items: baseline; gap: 8px }
+button, select, input { font: inherit; color: inherit }
+button { background: none; border: 0; padding: 0; cursor: pointer; text-align: start }
+button:disabled { opacity: 0.5; cursor: default }
+:focus-visible { outline: 2px solid var(--orca-ring); outline-offset: -2px }
+.link { padding: 3px 7px; margin: -3px -7px; border-radius: var(--orca-radius); white-space: nowrap }
+.link:hover:enabled, .step:hover, .entry:hover { background: var(--orca-accent); color: var(--orca-accent-foreground) }
+
+select, input:not([type='checkbox']) {
+  width: 100%;
+  min-width: 0;
+  height: 30px;
+  padding: 0 8px;
+  border: 1px solid var(--orca-input);
+  border-radius: var(--orca-radius);
+  background: var(--orca-background);
+  text-overflow: ellipsis;
+}
+select option { background: var(--orca-popover); color: var(--orca-popover-foreground) }
+
+#summary { margin-top: 12px }
+#total { font-size: 20px; line-height: 1.35; font-weight: 600; font-variant-numeric: tabular-nums }
+#bar { display: flex; gap: 2px; height: 10px; margin: 8px 0 }
+#bar i { min-width: 2px; border-radius: 2px }
+#legend { display: grid; grid-template-columns: repeat(auto-fill, minmax(min(100%, 180px), 1fr)); gap: 2px 12px; list-style: none; font-size: 12px }
+#legend li { display: flex; align-items: center; gap: 6px; min-width: 0 }
+#legend .name { flex: 1; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap }
+.dot { flex: none; width: 8px; height: 8px; border-radius: 2px }
+.number { flex: none; font-variant-numeric: tabular-nums; white-space: nowrap }
+
+#scroll { flex: 1; min-height: 0; overflow: auto; position: relative }
+.step {
+  position: sticky;
+  top: 0;
+  width: 100%;
+  display: flex;
+  align-items: baseline;
+  gap: 8px;
+  padding: 8px 12px;
+  background: var(--orca-background);
+  border-bottom: 1px solid var(--orca-border);
+}
+.step .index { flex: none; min-width: 1.6em; color: var(--orca-muted-foreground); font-variant-numeric: tabular-nums }
+.step .title { flex: 1; min-width: 0; display: -webkit-box; -webkit-box-orient: vertical; -webkit-line-clamp: 2; overflow: hidden; overflow-wrap: anywhere }
+.step[aria-expanded='true'] .title, .step[aria-current='true'] .index { font-weight: 600; color: inherit }
+.body { padding: 4px 0 8px; border-bottom: 1px solid var(--orca-border) }
+.note { padding: 2px 12px 4px }
+.entry { width: 100%; display: flex; align-items: baseline; gap: 8px; padding: 4px 12px }
+.entry .name { flex: 1; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap }
+.entry.missing .name { font-style: italic }
+.divider {
+  padding: 8px 12px;
+  background: var(--orca-muted);
+  border-bottom: 1px solid var(--orca-border);
+  font-size: 12px;
+  font-variant-numeric: tabular-nums;
+}
+.divider b { font-weight: 600 }
+#notice { padding: 24px 12px; color: var(--orca-muted-foreground) }
+#notice button, #more {
+  margin-top: 8px;
+  padding: 4px 12px;
+  border-radius: var(--orca-radius);
+  background: var(--orca-primary);
+  color: var(--orca-primary-foreground);
+}
+#more { position: absolute; bottom: 12px; left: 50%; transform: translateX(-50%); white-space: nowrap }
+
+#detail h1 { margin-top: 8px; font-size: 14px; line-height: 1.4; font-weight: 600; overflow-wrap: anywhere }
+#find { display: flex; align-items: center; gap: 14px; margin-top: 8px }
+#hits { flex: none; font-variant-numeric: tabular-nums }
+#hits:empty { display: none }
+#reader { flex: 1; min-height: 0; overflow: auto; position: relative }
+#text { padding: 12px; font: 12px/1.6 var(--orca-font-mono); white-space: pre-wrap; overflow-wrap: anywhere; user-select: text }
+::highlight(hit) { background: #ffe27a; color: #1b1b1b }
+::highlight(now) { background: #ff9f43; color: #1b1b1b }
+
+.row { display: flex; align-items: center; gap: 14px }
+.icon { display: grid; place-items: center; flex: none; margin: -3px -5px }
+#gear[aria-expanded='true'] { background: var(--orca-accent); color: var(--orca-accent-foreground) }
+#menu { display: grid; gap: 10px; margin-top: 10px; padding: 10px; border: 1px solid var(--orca-border); border-radius: var(--orca-radius) }
+.field { display: grid; grid-template-columns: auto 1fr; align-items: center; gap: 12px }
+.check { display: flex; align-items: baseline; gap: 8px; cursor: pointer }
+.check input { flex: none; margin: 0; accent-color: var(--orca-primary); translate: 0 2px }
+.strip { margin-top: 10px; padding: 6px 10px; border-radius: var(--orca-radius); background: var(--orca-muted); font-size: 12px }
+.row.strip { justify-content: space-between; flex-wrap: wrap; gap: 2px 12px }
+.strong { font-weight: 600; text-decoration: underline; text-underline-offset: 2px }
+#go { display: block; width: 100%; font-weight: 600; overflow-wrap: anywhere }
+#go:hover { background: var(--orca-accent); color: var(--orca-accent-foreground) }
+#notes:empty { display: none }
+.row { justify-content: space-between }
+#none { margin-top: 8px }
+
+header { position: relative }
+#chat { flex: 1; display: flex; align-items: center; min-width: 0; height: 30px; padding: 0 8px; border: 1px solid var(--orca-input); border-radius: var(--orca-radius) }
+#chat:hover:enabled { background: var(--orca-accent); color: var(--orca-accent-foreground) }
+/* The workspace gives way first; the chat's own name only once that is short. */
+.prefix { flex: 0 1000 auto; min-width: 4ch; overflow: hidden; text-overflow: ellipsis; white-space: pre }
+.dash { flex: none; white-space: pre }
+#chat .name, .chat .name { flex: 0 1 auto; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap }
+#chat .when { flex: none; margin-left: 8px; white-space: nowrap }
+#chat svg { flex: none; margin-left: auto; padding-left: 6px; box-sizing: content-box }
+#chats {
+  position: absolute; z-index: 2; top: 46px; left: 12px; right: 12px; max-height: min(70vh, 560px); overflow: auto;
+  padding: 4px; border: 1px solid var(--orca-border); border-radius: var(--orca-radius);
+  background: var(--orca-popover); color: var(--orca-popover-foreground); box-shadow: 0 6px 24px #0003;
+}
+#chats h2 { margin: 0; padding: 6px 8px 2px; font-size: 11px; font-weight: 600; color: var(--orca-muted-foreground) }
+#chats .note { padding: 6px 8px }
+.chat { display: block; width: 100%; padding: 5px 8px; border-radius: calc(var(--orca-radius) - 2px) }
+.chat .top { display: flex; align-items: baseline }
+.chat .top .muted { flex: none; margin-left: auto; padding-left: 8px }
+.chat .more { display: -webkit-box; -webkit-box-orient: vertical; -webkit-line-clamp: 2; overflow: hidden; overflow-wrap: anywhere }
+.chat:hover:enabled, .chat[aria-current] { background: var(--orca-accent); color: var(--orca-accent-foreground) }
+.chat[aria-current] .name { font-weight: 600 }
+@media (max-width: 340px) { #chat .when.now { display: none } }

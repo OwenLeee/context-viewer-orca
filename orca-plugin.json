@@ -1,0 +1,94 @@
+{
+  "manifestVersion": 2,
+  "id": "context-viewer",
+  "name": "Context Viewer",
+  "version": "0.2.0",
+  "description": "See what is in a Claude Code chat's context, step by step, and open any part to read the original text. Read-only, no network. 逐步睇 Claude Code chat 嘅 context 入面有啲乜，㩒入去睇原文。只讀，唔上網。",
+  "author": {
+    "name": "OwenLeee",
+    "url": "https://github.com/OwenLeee"
+  },
+  "repository": "https://github.com/OwenLeee/context-viewer-orca",
+  "license": "MIT",
+  "icon": "icon.png",
+  "screenshots": [
+    {
+      "path": "docs/readme/step-1-steps.png",
+      "alt": "A made-up chat: step 1 opened to list its parts, and the latest step below a line that marks a compaction from 31,204 to 17,930 tokens.",
+      "caption": "Every request to the model is a step"
+    },
+    {
+      "path": "docs/readme/step-2-text.png",
+      "alt": "Dark colours: the parts of step 1, and the text of CLAUDE.md with a search for one word.",
+      "caption": "Open any part to read, search and copy its text"
+    },
+    {
+      "path": "docs/readme/step-3-chats.png",
+      "alt": "The list of open chats and earlier sessions, and the two settings.",
+      "caption": "Switch chat, or follow the one you last wrote in"
+    },
+    {
+      "path": "docs/readme/chinese.png",
+      "alt": "The same panel in Traditional Chinese.",
+      "caption": "繁體中文"
+    }
+  ],
+  "engines": {
+    "orca": ">=1.4.320"
+  },
+  "execution": "trusted-worker",
+  "pluginApi": 1,
+  "main": "src/worker.ts",
+  "contributes": {
+    "panels": [
+      {
+        "id": "context",
+        "title": "Context",
+        "icon": "layers",
+        "entry": "panel/index.html",
+        "ui": "html",
+        "whenHidden": "keep"
+      }
+    ],
+    "settings": [
+      {
+        "key": "language",
+        "type": "string",
+        "title": "Language / 語言",
+        "description": "Auto follows Orca's language. 自動即係跟 Orca。",
+        "enum": [
+          "auto",
+          "zh-HK",
+          "en"
+        ],
+        "enumLabels": [
+          "Auto / 自動",
+          "中文",
+          "English"
+        ],
+        "default": "auto"
+      },
+      {
+        "key": "autoFollow",
+        "type": "boolean",
+        "title": "Auto-follow / 自動跟",
+        "description": "Show the chat you last wrote in. 自動顯示你最後傳訊息嘅 chat。",
+        "default": true
+      }
+    ]
+  },
+  "capabilities": [
+    {
+      "kind": "workspace:read"
+    },
+    {
+      "kind": "agent:read"
+    },
+    {
+      "kind": "history:read"
+    },
+    {
+      "kind": "settings:own"
+    }
+  ]
+}
