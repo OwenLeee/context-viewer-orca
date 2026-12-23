@@ -20,7 +20,7 @@ All pictures show made-up sessions.
 
 The top shows the size of the whole context and how it divides. Below it, each step has the change since the step before. A grey line marks a compaction, here from 31,204 to 17,930 tokens. New steps appear by themselves.
 
-<p align="center"><img src="docs/readme/step-1-steps.png" width="100%" alt="Two views of one chat in light colours. Left: step 1 of 8, 21,480 tokens, opened to list tool definitions, system prompt, startup hooks, environment, skills, CLAUDE.md and the first message. Right: the latest step, 20,122 tokens, below a line that says Context compacted 31,204 to 17,930."></p>
+<p align="center"><img src="docs/readme/step-1-steps.png" width="100%" alt="Two views of one chat in light colours. Left: step 1 of 8, 21,480 tokens, opened to list tool definitions, system prompt, startup hooks, environment, skills, CLAUDE.md and the first message. Right: the latest step, 20,122 tokens, above the list of steps, with a line that says Context compacted 31,204 to 17,930."></p>
 
 ### 2. Press a part to read its original text
 
@@ -53,7 +53,7 @@ Both are behind the settings button in the panel, and in Orca's own settings for
 | Language | Auto | Follows Orca: Chinese if Orca is in any Chinese, else English. Or choose 中文 or English. Text from your sessions is never translated. |
 | Auto-follow | On | Shows the chat you last wrote in. |
 
-<p align="center"><img src="docs/readme/chinese.png" width="100%" alt="The panel in Traditional Chinese. Left: step 1 of 7, 20,960 tokens, with its parts. Right: the settings above the latest step, 19,507 tokens."></p>
+<p align="center"><img src="docs/readme/chinese.png" width="100%" alt="The panel in Traditional Chinese. Left: step 1 of 7, 20,960 tokens, with its parts. Right: the latest step, 19,507 tokens, above the list of steps, with a line that marks a compaction from 29,835 to 17,402."></p>
 
 ## Privacy
 
@@ -69,14 +69,14 @@ It asks Orca for four permissions:
 
 | Permission | Used for |
 |---|---|
-| `workspace:read` | Which workspace you are in, and its name |
+| `workspace:read` | Which workspace you are in, and its name. To find the name of its project, it asks Orca for the list of all your workspaces. |
 | `agent:read` | Which chats are open, and whether they are working |
 | `history:read` | The list of earlier sessions |
 | `settings:own` | Its own two settings |
 
 ### Check it yourself
 
-There is no build step and there are no dependencies: the files here are the files that run. All file access is in [`src/worker.ts`](src/worker.ts). From a clone of this repository:
+There is no build step and there are no dependencies: the files here are the files that run. When the plugin runs, all file access is in [`src/worker.ts`](src/worker.ts). One test, `src/i18n/i18n.test.ts`, also reads `orca-plugin.json`. From a clone of this repository:
 
 ```sh
 # Network or other programs: prints nothing
@@ -93,6 +93,7 @@ Find its key with `orca plugin list`, then run `orca plugin uninstall <key>`. Th
 ## Limits
 
 - **Claude Code only.** Chats with other agents are not listed.
+- **It looks for logs only in `~/.claude/projects`** on the computer that runs Orca. If Claude Code keeps its logs somewhere else, the panel says no log was found.
 - **The log format is undocumented.** A Claude Code update can change it and break this plugin. A chat whose log has no request records shows "not supported yet".
 - **Sizes of single parts are estimates,** marked "about". The total of each step is exact: it is the input token count in the log. A step without that count shows "No total".
 - **It cannot tell which chat you have open,** because Orca does not tell plugins. It goes by your last message, so if you only open a chat to read it, the panel stays on the other one.

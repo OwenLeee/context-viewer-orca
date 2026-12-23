@@ -63,7 +63,7 @@ function who(r: Record<string, any>): { author: Author; text: string } {
   if (origin && origin !== 'human' && origin !== 'sdk') return other
   const blocks = typeof content === 'string' ? [{ type: 'text', text: content }] : Array.isArray(content) ? content : []
   if (blocks.some((b) => b?.type === 'tool_result')) return other
-  const texts = blocks.filter((b) => b?.type === 'text').map((b) => String(b.text))
+  const texts = blocks.filter((b) => b?.type === 'text' && typeof b.text === 'string').map((b) => b.text as string)
   if (texts.some((t) => isMail(t) || t.includes('[Orca sent this automation run'))) return other
   let unclear = false
   for (const t of texts) {
@@ -137,7 +137,7 @@ export class PersonScan {
       if (!line.includes('"type":"user"') && !line.includes('"queued_command"')) continue
       try {
         const r = JSON.parse(line)
-        const when = Number(r.sentAtMs) || Date.parse(r.timestamp)
+        const when = Number.isFinite(r.sentAtMs) && r.sentAtMs > 0 ? r.sentAtMs : typeof r.timestamp === 'string' ? Date.parse(r.timestamp) : 0
         if (!when || when < (found ?? 0)) continue
         if (authorOf(r) === 'person') found = when
       } catch {

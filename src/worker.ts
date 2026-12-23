@@ -34,6 +34,23 @@ async function findLog(id: string): Promise<string | null> {
   return all.flat().sort((a, b) => b.at - a.at)[0]?.path ?? null
 }
 
+/** Logs that were not found. Each is looked for again after 2 s, then 4 s, up to every 30 s. */
+export class Misses {
+  private readonly all = new Map<string, { next: number; wait: number }>()
+  due(id: string, now = Date.now()): boolean {
+    return now >= (this.all.get(id)?.next ?? 0)
+  }
+  add(id: string, now = Date.now()): void {
+    const wait = Math.min((this.all.get(id)?.wait ?? 1000) * 2, 30_000)
+    this.all.delete(id)
+    this.all.set(id, { next: now + wait, wait })
+    if (this.all.size > 1000) this.all.delete(this.all.keys().next().value!)
+  }
+  clear(id: string): void {
+    this.all.delete(id)
+  }
+}
+
 export class DiskFile implements LogFile {
   private handle: Promise<FileHandle> | null = null
   private closed = false
@@ -125,6 +142,7 @@ async function chatList(orca: OrcaWorkerApi, project: (id?: string) => Promise<s
 export default function activate(orca: OrcaWorkerApi): void {
   const logs = new Map<string, { file: DiskFile; log: SessionLog }>()
   const people = new Map<string, { path: string; file: DiskFile; person: PersonScan; name: NameScan; seen: string; about: Omit<About, 'id'> }>()
+  const misses = new Misses()
   let line: Promise<unknown> = Promise.resolve()
   let opened: { key: string; text: string } | null = null
 
@@ -145,6 +163,7 @@ export default function activate(orca: OrcaWorkerApi): void {
     if (!entry) {
       const path = await findLog(id)
       if (!path) return null
+      misses.clear(id)
       const file = new DiskFile(path)
       entry = logs.get(id) ?? { file, log: new SessionLog(file) }
     }
@@ -181,8 +200,13 @@ export default function activate(orca: OrcaWorkerApi): void {
   async function about(id: string): Promise<About | null> {
     let p = people.get(id)
     if (!p) {
+      if (!misses.due(id)) return null
       const path = await findLog(id)
-      if (!path) return null
+      if (!path) {
+        misses.add(id)
+        return null
+      }
+      misses.clear(id)
       const file = new DiskFile(path)
       p = { path, file, person: new PersonScan(file), name: new NameScan(file), seen: '', about: { name: '', at: null, start: null } }
     }

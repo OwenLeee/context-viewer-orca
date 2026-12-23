@@ -14,23 +14,23 @@
   "screenshots": [
     {
       "path": "docs/readme/step-1-steps.png",
-      "alt": "A made-up chat: step 1 opened to list its parts, and the latest step below a line that marks a compaction from 31,204 to 17,930 tokens.",
+      "alt": "Left: step 1 of a made-up chat, opened to list its parts. Right: the list of steps, with a line that marks a compaction from 31,204 to 17,930 tokens.",
       "caption": "Every request to the model is a step"
     },
     {
       "path": "docs/readme/step-2-text.png",
-      "alt": "Dark colours: the parts of step 1, and the text of CLAUDE.md with a search for one word.",
+      "alt": "Dark colours. Left: the parts of step 1. Right: the text of CLAUDE.md, with a search for the word frost.",
       "caption": "Open any part to read, search and copy its text"
     },
     {
       "path": "docs/readme/step-3-chats.png",
-      "alt": "The list of open chats and earlier sessions, and the two settings.",
+      "alt": "Left: the list of open chats and earlier sessions. Right: the settings, Language and Auto-follow.",
       "caption": "Switch chat, or follow the one you last wrote in"
     },
     {
       "path": "docs/readme/chinese.png",
-      "alt": "The same panel in Traditional Chinese.",
-      "caption": "繁體中文"
+      "alt": "The same panel in Traditional Chinese. Left: step 1 and its parts. Right: the list of steps with a compaction line.",
+      "caption": "In Traditional Chinese 繁體中文"
     }
   ],
   "engines": {

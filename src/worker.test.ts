@@ -1,6 +1,6 @@
 import { assert, mockHost, mountWorker, test } from 'orca/testing'
 import * as main from './worker.ts'
-import { isSessionId, pieceOf, suggest } from './worker.ts'
+import { isSessionId, Misses, pieceOf, suggest } from './worker.ts'
 
 test('only a plain session id can name a file', () => {
   assert.ok(isSessionId('12345678-1234-4123-8123-123456789abc'))
@@ -72,4 +72,23 @@ test('leaves out no earlier session', async () => {
   assert.equal(new Set(got.chats.map((c) => c.id)).size, 60)
   assert.deepEqual(got.chats.filter((c) => c.open).map((c) => c.id), [got.chats[0]!.id])
   await worker.deactivate()
+})
+
+test('a log that was not found is looked for less and less often, but always again', () => {
+  const misses = new Misses()
+  let looked = 0
+  for (let now = 0; now < 600_000; now += 2000)
+    if (misses.due('a', now)) {
+      looked++
+      misses.add('a', now)
+    }
+  assert.ok(looked < 30, String(looked)) // of 300 polls
+  assert.ok(misses.due('b', 0)) // each log on its own
+  // A new chat's log is found within seconds, an old one's within half a minute.
+  misses.add('b', 0)
+  assert.ok(!misses.due('b', 1000))
+  assert.ok(misses.due('b', 4000))
+  assert.ok(misses.due('a', 600_000 + 30_000))
+  misses.clear('a')
+  assert.ok(misses.due('a', 600_000))
 })

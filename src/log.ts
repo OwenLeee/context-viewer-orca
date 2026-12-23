@@ -20,7 +20,17 @@ interface Piece {
   result: boolean
   call: string
 }
-interface Turn { reply: Piece[]; after: Piece[] }
+interface Candidate { role: string; pieces: Piece[] }
+interface Turn {
+  reply: Piece[]
+  after: Piece[]
+  /** What this turn could have been sent as, worked out only as far as needed; null when it must start again. */
+  rest: Generator<Candidate> | null
+  /** What was worked out so far, by hash. */
+  tried: Map<string, Candidate>
+  /** All of it was worked out while its text was in memory. */
+  complete: boolean
+}
 type Source = { blob: Line } | { role: string; parts: Part[] }
 type Row = Omit<Entry, 'text'> & { chars: number }
 interface Known { source: Source; rows: Row[]; weight: Record<Kind, number>; sum: number }
@@ -28,6 +38,10 @@ interface Request { id: string; keep: number; tail: string[]; shape: string; kep
 interface Shape { line: Line; tools: number; weights: { tool: number; sys: number }; chars: { tool: number; sys: number } }
 
 const HOT = 4
+/** Stands for a message of a request that could not be read. No hash looks like it. */
+const LOST = '?'
+/** More lost messages than this in one place is not a list worth believing. */
+const MAX_GAP = 10_000
 const MAX_ROWS = 2000
 const zero = (): Record<Kind, number> => ({ tool: 0, sys: 0, start: 0, res: 0, chat: 0 })
 
@@ -49,6 +63,14 @@ const hashParts = (role: string, blocks: readonly string[]): string =>
   sha('{"content":[', blocks.join(','), `],"role":${JSON.stringify(role)}}`)
 const blocksOf = (content: unknown): Block[] =>
   typeof content === 'string' ? [{ type: 'text', text: content }] : Array.isArray(content) ? (content as Block[]) : []
+
+const isRecord = (v: unknown): boolean => !!v && typeof v === 'object' && !Array.isArray(v)
+const isBlock = (v: unknown): v is Block => isRecord(v) && typeof (v as Block).type === 'string'
+const isCount = (v: unknown): v is number => Number.isSafeInteger(v) && (v as number) >= 0
+/** Tool definitions and a system prompt in the form we can show. */
+const readable = (shape: any): boolean =>
+  isRecord(shape) && (shape.tools == null || (Array.isArray(shape.tools) && shape.tools.every(isRecord))) &&
+  (shape.system == null || typeof shape.system === 'string' || (Array.isArray(shape.system) && shape.system.every(isRecord)))
 
 /** Contiguous runs, longest first. Long turns try only near-whole and very short runs. */
 function* runs<T>(all: T[]): Generator<T[]> {
@@ -73,6 +95,28 @@ function* arrangements(after: Piece[], order: Map<string, number>): Generator<Pi
   }
 }
 
+/** Every message a turn could have been sent as, each once: the reply, then what came after it. */
+function* candidates(turn: Turn, order: Map<string, number>): Generator<Candidate> {
+  for (let n = turn.reply.length; n > 0; n--) yield { role: 'assistant', pieces: turn.reply.slice(0, n) }
+  const place = new Map(turn.after.map((p, i) => [p, i]))
+  const seen = new Set<string>()
+  for (const arranged of arrangements(turn.after, order))
+    for (const pieces of runs(arranged)) {
+      const key = pieces.map((p) => place.get(p)).join()
+      if (seen.has(key)) continue
+      seen.add(key)
+      yield { role: 'user', pieces }
+    }
+}
+const newTurn = (): Turn => ({ reply: [], after: [], rest: null, tried: new Map(), complete: false })
+function add(turn: Turn, to: Piece[], pieces: Piece[]): void {
+  if (!pieces.length) return
+  for (const p of pieces) to.push(p)
+  turn.rest = null
+  turn.tried = new Map()
+  turn.complete = false
+}
+
 let epochs = 0
 
 export class SessionLog {
@@ -90,6 +134,8 @@ export class SessionLog {
   private known = new Map<string, Known>()
   /** Wanted but not found yet; true once the whole log was searched. */
   private wanted = new Map<string, boolean>()
+  /** Older turns: what each could have been sent as. Filled once something was not found. */
+  private index = new Map<string, Candidate>()
   private requests: Request[] = []
   private length = 0
   private totals = new Map<string, number>()
@@ -107,10 +153,10 @@ export class SessionLog {
     this.epoch = `${Date.now().toString(36)}-${++epochs}`
     this.rev = this.offset = this.length = 0
     this.seen = new Set()
-    const first: Turn = { reply: [], after: [] }
+    const first = newTurn()
     this.turns = new Map([['', first]])
     this.hot = [first]
-    this.order = new Map(); this.toolNames = new Map(); this.known = new Map(); this.wanted = new Map()
+    this.order = new Map(); this.toolNames = new Map(); this.known = new Map(); this.wanted = new Map(); this.index = new Map()
     this.totals = new Map(); this.shapes = new Map()
     this.requests = []; this.marks = []
   }
@@ -139,7 +185,11 @@ export class SessionLog {
         const tail = chunk.subarray(from, end)
         const line = held.length ? Buffer.concat([...held, tail]) : tail
         held = []
-        this.take(line.toString('utf8'), { at: this.offset, length: line.length })
+        try {
+          this.take(line.toString('utf8'), { at: this.offset, length: line.length })
+        } catch {
+          // An unexpected record costs itself, not the lines behind it.
+        }
         this.offset += line.length + 1
         from = end + 1
       }
@@ -164,67 +214,79 @@ export class SessionLog {
       this.seen.add(r.uuid)
     }
     if (r.type === 'api-request-blob' && r.message) this.takeBlob(r.hash, r.message, line)
-    else if (r.type === 'api-request-shape' && r.shape) {
+    else if (r.type === 'api-request-shape' && readable(r.shape)) {
       const { tool, sys } = shapeTexts(r.shape)
       this.shapes.set(r.shapeHash, {
         line, tools: r.shape.tools?.length ?? 0,
         weights: { tool: weigh(tool), sys: weigh(sys) }, chars: { tool: tool.length, sys: sys.length }
       })
-    } else if (r.type === 'api-request' && Array.isArray(r.tail)) this.takeRequest(r)
+    } else if (r.type === 'api-request') this.takeRequest(r)
     else if (r.type === 'system' && r.subtype === 'compact_boundary') {
       if (this.marks.at(-1) !== this.requests.length) this.marks.push(this.requests.length)
     } else if (r.type === 'assistant' && r.message) this.takeReply(r, line)
     else if (r.type === 'user' && r.message)
-      this.hot.at(-1)!.after.push(...blocksOf(r.message.content).map((b, index) => piece(b, { line, in: 'message', index }, false)))
+      this.addAfter(blocksOf(r.message.content).flatMap((b, index) => (isBlock(b) ? piece(b, { line, in: 'message', index }, false) : [])))
     else if (r.type === 'attachment' && Array.isArray(r.rendered))
-      r.rendered.forEach((x: { content?: unknown }, index: number) => {
+      this.addAfter(r.rendered.flatMap((x: { content?: unknown } | null, index: number) => {
         const [b, extra] = blocksOf(x?.content)
-        if (b && !extra) this.hot.at(-1)!.after.push(piece(b, { line, in: 'rendered', index }, true))
-      })
+        return isBlock(b) && !extra ? piece(b, { line, in: 'rendered', index }, true) : []
+      }))
+  }
+  private addAfter(pieces: Piece[]): void {
+    const turn = this.hot.at(-1)!
+    add(turn, turn.after, pieces)
   }
 
   private takeBlob(hash: string, message: Record<string, unknown>, line: Line): void {
-    if (this.known.has(hash)) return
+    if (this.known.has(hash) || (typeof message.content !== 'string' && !Array.isArray(message.content))) return
     const content = blocksOf(message.content)
     if (sha(canonical({ ...message, content })) !== hash && sha(canonical(message)) !== hash) return
     this.learn(hash, { blob: line }, { role: String(message.role), content })
   }
 
   private takeRequest(r: Record<string, any>): void {
-    const keep = Math.min(Number(r.keep) || 0, this.length)
+    // Not a request as we know it: what it kept and added is unknown, so its place is marked, not skipped.
+    const keepIsFine = isCount(r.keep) && r.keep <= this.length + MAX_GAP
+    const known = Array.isArray(r.tail) && r.tail.every((h) => typeof h === 'string') && (r.keep === undefined || keepIsFine)
+    const wantedKeep = keepIsFine ? r.keep : 0
+    const keep = Math.min(wantedKeep, this.length)
+    const tail: string[] = [...Array<string>(known ? wantedKeep - keep : 0).fill(LOST), ...(known ? r.tail : [LOST])]
     const { length: i } = this.requests
     const compacted = this.marks.at(-1) === i
     this.requests.push({
-      id: r.id, keep, tail: r.tail, shape: r.shapeHash, kept: this.length,
+      id: r.id, keep, tail, shape: r.shapeHash, kept: this.length,
       removed: compacted ? 0 : this.length - keep, rev: this.rev
     })
-    this.length = keep + r.tail.length
-    for (const h of r.tail) if (!this.known.has(h) && !this.wanted.has(h)) this.wanted.set(h, false)
-    this.match(this.hot)
+    this.length = keep + tail.length
+    const fresh = tail.filter((h) => h !== LOST && !this.known.has(h) && !this.wanted.has(h))
+    for (const h of fresh) this.wanted.set(h, false)
+    this.match(this.hot, fresh)
   }
 
   private takeReply(r: Record<string, any>, line: Line): void {
     const m = r.message
     let turn = this.turns.get(m.id)
     if (!turn) {
-      this.turns.set(m.id, (turn = { reply: [], after: [] }))
+      this.turns.set(m.id, (turn = newTurn()))
     }
     if (this.hot.at(-1) !== turn) {
       // Look for what is wanted while the old turn's text is still in memory.
       this.match(this.hot)
       this.hot = [...this.hot.filter((t) => t !== turn), turn]
-      while (this.hot.length > HOT) for (const p of both(this.hot.shift()!)) p.json = null
+      while (this.hot.length > HOT) this.cool(this.hot.shift()!)
     }
-    blocksOf(m.content).forEach((b, index) => {
+    add(turn, turn.reply, blocksOf(m.content).flatMap((b, index) => {
+      if (!isBlock(b)) return []
       if (b.type === 'tool_use' && typeof b.id === 'string') {
         this.order.set(b.id, this.order.size)
         this.toolNames.set(b.id, toolLabel(String(b.name), b.input))
       }
-      turn!.reply.push(piece(b, { line, in: 'message', index }, false))
-    })
+      return piece(b, { line, in: 'message', index }, false)
+    }))
     const u = m.usage
     if (r.requestRef && u) {
-      const total = (u.input_tokens ?? 0) + (u.cache_creation_input_tokens ?? 0) + (u.cache_read_input_tokens ?? 0)
+      const counts = [u.input_tokens ?? 0, u.cache_creation_input_tokens ?? 0, u.cache_read_input_tokens ?? 0]
+      const total = counts.every(isCount) ? counts.reduce((a, b) => a + b) : 0
       if (total > 0) this.setTotal(r.requestRef, total)
     }
   }
@@ -242,6 +304,7 @@ export class SessionLog {
   }
 
   private learn(hash: string, source: Source, message: Message): void {
+    if (!message.content.every(isBlock)) return // cannot be shown right: stays not found
     const weight = zero()
     let sum = 0
     const rows = split(message, (id) => this.toolNames.get(id)).map(({ text, ...row }) => {
@@ -254,39 +317,73 @@ export class SessionLog {
     for (const q of this.requests) if (q.rev !== this.rev && q.tail.includes(hash)) q.rev = this.rev
   }
 
-  /** Accepts a rebuilt message only when its hash is one a request asked for. */
-  private match(turns: Turn[]): void {
-    const attempt = (role: string, pieces: Piece[]) => {
-      const hash = hashParts(role, pieces.map((p) => p.json!))
-      if (!this.wanted.has(hash)) return
-      const content = pieces.map((p) => JSON.parse(p.json!) as Block)
-      this.learn(hash, { role, parts: pieces.map((p) => p.part) }, { role, content })
-    }
+  /** Accepts a rebuilt message only when its hash is one a request asked for. `fresh` are the ones just asked for. */
+  private match(turns: Turn[], fresh: string[] = []): void {
     for (let t = turns.length - 1; t >= 0 && this.wanted.size; t--) {
       const turn = turns[t]!
-      for (let n = turn.reply.length; n > 0 && this.wanted.size; n--) attempt('assistant', turn.reply.slice(0, n))
-      for (const arranged of arrangements(turn.after, this.order)) {
-        if (!this.wanted.size) return
-        for (const run of runs(arranged)) {
-          if (!this.wanted.size) return
-          attempt('user', run)
+      for (const h of fresh) {
+        const found = turn.tried.get(h)
+        if (found && this.wanted.has(h)) this.accept(h, found)
+      }
+      turn.rest ??= candidates(turn, this.order)
+      // Goes on where it stopped, so nothing is hashed twice while the turn stays the same.
+      while (this.wanted.size && !turn.complete) {
+        const next = turn.rest.next()
+        if (next.done) {
+          turn.complete = true
+          break
         }
+        const { role, pieces } = next.value
+        if (pieces.some((p) => p.json === null)) continue
+        const hash = hashParts(role, pieces.map((p) => p.json!))
+        turn.tried.set(hash, next.value)
+        if (this.wanted.has(hash)) this.accept(hash, next.value)
       }
     }
   }
+  private accept(hash: string, { role, pieces }: Candidate): void {
+    const content = pieces.map((p) => JSON.parse(p.json!) as Block)
+    this.learn(hash, { role, parts: pieces.map((p) => p.part) }, { role, content })
+  }
 
-  /** For messages from far back: reads every older turn again, once per message. */
+  /** Drops a turn's text. What it could have been sent as is kept, if that was all worked out. */
+  private cool(turn: Turn): void {
+    turn.complete &&= both(turn).every((p) => p.json !== null)
+    if (turn.complete) for (const [h, c] of turn.tried) this.index.set(h, c)
+    turn.tried = new Map()
+    turn.rest = null
+    for (const p of both(turn)) p.json = null
+  }
+
+  /** For messages from far back. Each older turn is read again at most once; after that its hashes are known. */
   private async searchAll(): Promise<void> {
-    if (![...this.wanted.values()].includes(false)) return
-    const cold = [...this.turns.values()].filter((t) => !this.hot.includes(t)).reverse()
+    const fresh = [...this.wanted].filter(([, searched]) => !searched).map(([h]) => h)
+    if (!fresh.length) return
+    for (const h of fresh) {
+      const found = this.index.get(h)
+      if (!found) continue
+      await this.recall(found.pieces)
+      this.accept(h, found)
+      for (const p of found.pieces) p.json = null
+    }
+    const open = () => fresh.some((h) => this.wanted.has(h))
+    const cold = [...this.turns.values()].filter((t) => !t.complete && !this.hot.includes(t)).reverse()
     for (const turn of cold) {
-      if (!this.wanted.size) return
-      const pieces = both(turn)
-      for (const p of pieces) p.json = canonical(await this.block(p.part))
+      if (!open()) return
+      await this.recall(both(turn))
       this.match([turn])
-      for (const p of pieces) p.json = null
+      this.cool(turn)
     }
     for (const h of this.wanted.keys()) this.wanted.set(h, true)
+  }
+  /** Reads the text of some pieces again, each line once. */
+  private async recall(pieces: Piece[]): Promise<void> {
+    let line: Line | null = null
+    let record: Record<string, any> = {}
+    for (const p of pieces) {
+      if (p.part.line !== line) record = await this.record((line = p.part.line))
+      p.json = canonical(blockIn(record, p.part))
+    }
   }
 
   private async record(line: Line): Promise<Record<string, any>> {
@@ -300,8 +397,7 @@ export class SessionLog {
     return JSON.parse(into.toString('utf8'))
   }
   private async block(part: Part): Promise<Block> {
-    const r = await this.record(part.line)
-    return part.in === 'message' ? blocksOf(r.message.content)[part.index]! : blocksOf(r.rendered[part.index].content)[0]!
+    return blockIn(await this.record(part.line), part)
   }
 
   private total(i: number): number | null {
@@ -317,11 +413,10 @@ export class SessionLog {
       if (q.rev > since) {
         const rows = q.tail.flatMap((h) => this.known.get(h)?.rows ?? [])
         const missing = q.tail.filter((h) => !this.known.has(h)).length
-        const shape = this.newShape(i)
         steps.push({
           n: i + 1, title: rows.length || !missing ? stepTitle(rows) : { t: 'entry.missing' }, total,
           added: total === null ? null : total - last, from: total === null ? 0 : from,
-          count: rows.length + missing + (shape ? 2 : 0), missing, removed: q.removed, rev: q.rev
+          count: rows.length + missing + (!this.shapeChanged(i) ? 0 : this.shapes.has(q.shape) ? 2 : 1), missing, removed: q.removed, rev: q.rev
         })
       }
       if (total !== null) [last, from] = [total, i + 1]
@@ -334,9 +429,8 @@ export class SessionLog {
     return { status, epoch: this.epoch, rev: this.rev, count: this.requests.length, steps, more: false, compactions }
   }
 
-  private newShape(i: number): Shape | undefined {
-    const q = this.requests[i]!
-    return i && this.requests[i - 1]!.shape === q.shape ? undefined : this.shapes.get(q.shape)
+  private shapeChanged(i: number): boolean {
+    return !i || this.requests[i - 1]!.shape !== this.requests[i]!.shape
   }
 
   /** The rows a step added, and how the whole context divides at that step. */
@@ -357,22 +451,25 @@ export class SessionLog {
     }
     const sum = Object.values(cats).reduce((a, b) => a + b, 0) || 1
     const total = this.total(i)
-    const whole = total === null ? 1 : total / sum
+    // Without the tool definitions and system prompt, the total cannot be divided over the rest.
+    const whole = !shape ? 0 : total === null ? 1 : total / sum
     for (const kind of Object.keys(cats) as Kind[]) cats[kind] = Math.round(cats[kind] * whole)
 
     // Share out the exact increase; when the list was replaced, use the whole context's rate.
-    const fresh = this.newShape(i)
+    const changed = this.shapeChanged(i)
+    const fresh = changed ? shape : undefined
     const before = this.requests.slice(0, i).findLast((r) => this.totals.has(r.id))
     const added = total !== null && before ? total - this.totals.get(before.id)! : 0
     const adds = q.tail.reduce((n, h) => n + (this.known.get(h)?.sum ?? 0), 0)
-    const rate = !fresh && before === this.requests[i - 1] && q.keep === q.kept && added > 0 && adds ? added / adds : whole
-    const tokens = (w: number) => (total === null ? null : Math.max(1, Math.round(w * rate)))
+    const rate = !changed && before === this.requests[i - 1] && q.keep === q.kept && added > 0 && adds ? added / adds : whole
+    const tokens = (w: number) => (total === null || !rate ? null : Math.max(1, Math.round(w * rate)))
 
     const items: EntryRow[] = []
     if (fresh) {
       items.push({ ref: `s:${q.shape}:tool`, kind: 'tool', label: { t: i ? 'entry.toolsAgain' : 'entry.tools', v: { n: fresh.tools } }, tokens: tokens(fresh.weights.tool), chars: fresh.chars.tool })
       items.push({ ref: `s:${q.shape}:sys`, kind: 'sys', label: { t: i ? 'entry.promptAgain' : 'entry.prompt' }, tokens: tokens(fresh.weights.sys), chars: fresh.chars.sys })
     }
+    if (changed && !shape) items.push({ ref: `s:${q.shape}:sys`, kind: 'sys', label: { t: 'entry.missing' }, tokens: null, chars: 0, missing: true })
     q.tail.forEach((h) => {
       const k = this.known.get(h)
       if (!k) items.push({ ref: `m:${h}:0`, kind: 'res', label: { t: 'entry.missing' }, tokens: null, chars: 0, missing: true })
@@ -404,6 +501,8 @@ export class SessionLog {
   }
 }
 
+const blockIn = (r: Record<string, any>, part: Part): Block =>
+  part.in === 'message' ? blocksOf(r.message.content)[part.index]! : blocksOf(r.rendered[part.index].content)[0]!
 const both = (t: Turn): Piece[] => [...t.reply, ...t.after]
 const piece = (b: Block, part: Part, attached: boolean): Piece => ({
   part, attached, json: canonical(b), result: b.type === 'tool_result', call: typeof b.tool_use_id === 'string' ? b.tool_use_id : ''

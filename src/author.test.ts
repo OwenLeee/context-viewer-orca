@@ -88,4 +88,14 @@ describe('last message from the person', () => {
     file.bytes = Buffer.from(lines(said('hi', 3)))
     assert.equal(await scan.last(), T0 + 3)
   })
+  test('odd records are passed over, and an odd time is not a time', async () => {
+    const odd = [null, 5, [], { type: 'user' }, { type: 'user', message: null }, said([null, 3, { type: 'text' }], 90),
+      said('x', 0, { sentAtMs: 'Infinity', timestamp: 7 }), said('x', 0, { sentAtMs: true, timestamp: null }),
+      { type: 'attachment', attachment: { type: 'queued_command', commandMode: 'prompt', prompt: [null] } }]
+    const file = new MemoryFile(odd.map((x) => JSON.stringify(x) + '\n').join('') + lines(said('hi', 4)))
+    const scan = new PersonScan(file)
+    assert.equal(await scan.last(), T0 + 4)
+    file.append(odd.map((x) => JSON.stringify(x) + '\n').join('') + lines(said('hi', 6)))
+    assert.equal(await scan.last(), T0 + 6)
+  })
 })

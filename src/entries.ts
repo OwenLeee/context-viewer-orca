@@ -69,7 +69,7 @@ export function toolLabel(name: string, input: unknown): Label {
   const i = (input && typeof input === 'object' ? input : {}) as Record<string, unknown>
   const mcp = /^mcp__(.+?)__(.+)$/.exec(name)
   if (mcp) return { t: 'about', v: { what: mcp[1]!, names: [mcp[2]!] } }
-  const verb = VERBS[name]
+  const verb = Object.hasOwn(VERBS, name) ? VERBS[name] : undefined
   const names =
     name === 'Bash' ? few([programs(str(i.command)), [short(str(i.description), 30)]].find((n) => n.some(Boolean)) ?? [])
     : [name === 'ToolSearch' ? short(str(i.query).replace(/^select:/, ''), 30)
@@ -205,12 +205,12 @@ function resultText(content: unknown): Pick<Entry, 'text' | 'weight' | 'notes'> 
   let left = 0
   const texts: string[] = []
   for (const b of Array.isArray(content) ? (content as Block[]) : []) {
-    if (b.type === 'image' || b.type === 'document') {
+    if (b?.type === 'image' || b?.type === 'document') {
       weight += IMAGE_WEIGHT
       left++
       continue
     }
-    const s = b.type === 'text' ? str(b.text) : pretty(b)
+    const s = b?.type === 'text' ? str(b.text) : pretty(b)
     weight += weigh(s)
     texts.push(s)
   }
@@ -241,7 +241,7 @@ export function split(message: Message, toolName: (id: string) => Label | undefi
       out.push({ kind: 'res', group: 'result', label: { t: 'entry.result', v: { what: about } }, about, ...resultText(b.content) })
     } else if (b.type === 'image' || b.type === 'document') {
       out.push({ kind: 'res', group: 'other', label: { t: b.type === 'image' ? 'entry.image' : 'entry.document' }, ...resultText([b]) })
-    } else if (CHANGES[b.type]) {
+    } else if (Object.hasOwn(CHANGES, b.type)) {
       const run = [b]
       while (message.content[i + 1]?.type === b.type) run.push(message.content[++i]!)
       const names = few(run.map((x) => {

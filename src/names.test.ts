@@ -63,6 +63,12 @@ describe('the name of a chat', () => {
     assert.equal((await new NameScan(file).read()).name, 'Home')
     assert.ok(file.read < 1_600_000, String(file.read))
   })
+  test('odd records do not hide the name', async () => {
+    const odd = [null, 5, { type: 'user' }, { type: 'user', message: { content: [null, 'x', { type: 'text' }] } }, { type: 'assistant', message: { content: [null] } },
+      { type: 'user', message: { content: [{ type: 'text', text: { a: 1 } }] } }, { type: 'custom-title', customTitle: null }].map((r) => JSON.stringify(r) + '\n').join('')
+    assert.equal(await name(odd + say('hi') + odd), 'hi')
+    assert.equal(await name(title('Home') + odd), 'Home')
+  })
   test('starts again on a new file', async () => {
     const file = new MemoryFile(title('A'))
     const scan = new NameScan(file)
