@@ -1,5 +1,9 @@
 # Changelog
 
+## 0.2.1
+
+- The plugin directory description and screenshot captions are now in English only. The panel itself has not changed.
+
 ## 0.2.0
 
 First public version.

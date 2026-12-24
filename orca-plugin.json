@@ -2,8 +2,8 @@
   "manifestVersion": 2,
   "id": "context-viewer",
   "name": "Context Viewer",
-  "version": "0.2.0",
-  "description": "See what is in a Claude Code chat's context, step by step, and open any part to read the original text. Read-only, no network. 逐步睇 Claude Code chat 嘅 context 入面有啲乜，㩒入去睇原文。只讀，唔上網。",
+  "version": "0.2.1",
+  "description": "See what is in a Claude Code chat's context, step by step, and open any part to read the original text. Read-only, no network.",
   "author": {
     "name": "OwenLeee",
     "url": "https://github.com/OwenLeee"
@@ -30,7 +30,7 @@
     {
       "path": "docs/readme/chinese.png",
       "alt": "The same panel in Traditional Chinese. Left: step 1 and its parts. Right: the list of steps with a compaction line.",
-      "caption": "In Traditional Chinese 繁體中文"
+      "caption": "Also in Traditional Chinese"
     }
   ],
   "engines": {
